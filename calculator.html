@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f1013">
+<title>PX·01 — a tiny calculator</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23101014'/%3E%3Crect x='10' y='10' width='44' height='14' rx='4' fill='%23a5ffb0'/%3E%3Ccircle cx='18' cy='38' r='5' fill='%23ff9f0a'/%3E%3Ccircle cx='32' cy='38' r='5' fill='%233a3f4d'/%3E%3Ccircle cx='46' cy='38' r='5' fill='%233a3f4d'/%3E%3Ccircle cx='18' cy='52' r='5' fill='%233a3f4d'/%3E%3Ccircle cx='32' cy='52' r='5' fill='%233a3f4d'/%3E%3Ccircle cx='46' cy='52' r='5' fill='%234ade80'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#0f1013;
+    --body-hi:#24272f; --body-lo:#17191f;
+    --key-hi:#2f333e; --key-lo:#252932;
+    --fn-hi:#3d4250;  --fn-lo:#333845;
+    --amber:#ff9f0a;  --amber-hi:#ffbe55;
+    --lcd:#a9ffb6;    --lcd-dim:#69a377;
+    --red:#ff8f86;
+    --ink:#eef1f6;
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    min-height:100svh;
+    display:grid;place-items:center;
+    padding:28px 16px;
+    background:var(--bg);
+    color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,sans-serif;
+    overflow-x:hidden;
+    -webkit-tap-highlight-color:transparent;
+  }
+  /* ambient light + grain */
+  body::before{
+    content:"";position:fixed;inset:-60px;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(620px 420px at 14% 8%, rgba(255,159,10,.11), transparent 62%),
+      radial-gradient(720px 520px at 86% 92%, rgba(74,222,128,.09), transparent 62%),
+      radial-gradient(480px 380px at 72% 18%, rgba(255,90,90,.05), transparent 60%);
+    animation:drift 26s ease-in-out infinite alternate;
+  }
+  body::after{
+    content:"";position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.05;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='120' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  @keyframes drift{from{transform:translate3d(-14px,-10px,0)}to{transform:translate3d(14px,12px,0)}}
+
+  main{position:relative;z-index:1;width:min(340px,100%)}
+
+  .calc{
+    width:100%;
+    padding:18px;
+    border-radius:30px;
+    background:linear-gradient(180deg,var(--body-hi),var(--body-lo));
+    border:1px solid rgba(255,255,255,.07);
+    box-shadow:
+      0 30px 60px -18px rgba(0,0,0,.75),
+      0 10px 24px rgba(0,0,0,.5),
+      inset 0 1px 0 rgba(255,255,255,.08);
+    animation:rise .55s cubic-bezier(.2,.9,.3,1.15) both;
+  }
+  @keyframes rise{from{opacity:0;transform:translateY(16px) scale(.97)}to{opacity:1;transform:none}}
+
+  .calc-top{
+    display:flex;align-items:center;justify-content:space-between;
+    padding:0 4px;margin-bottom:12px;
+  }
+  .brand{font-size:9px;font-weight:700;letter-spacing:2.5px;color:#7a8296}
+  .brand em{font-style:normal;color:#565d6e;font-weight:500}
+  .solar{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:2px;
+    width:86px;height:18px;padding:2px;border-radius:4px;
+    background:#0b0c0f;border:1px solid rgba(0,0,0,.8);
+    box-shadow:inset 0 1px 3px rgba(0,0,0,.8),0 1px 0 rgba(255,255,255,.05);
+  }
+  .solar i{
+    border-radius:2px;
+    background:linear-gradient(160deg,#3d2e1b 0%,#241a0e 55%,#150e06 100%);
+    box-shadow:inset 0 1px 0 rgba(255,220,160,.14);
+  }
+
+  /* LCD */
+  .display{
+    position:relative;
+    border-radius:16px;
+    padding:12px 16px 14px;
+    margin-bottom:14px;
+    background:linear-gradient(180deg,#0e1712,#0a110d);
+    box-shadow:
+      inset 0 2px 10px rgba(0,0,0,.65),
+      inset 0 0 0 1px rgba(0,0,0,.55),
+      0 1px 0 rgba(255,255,255,.05);
+    overflow:hidden;
+  }
+  .display::after{
+    content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(255,255,255,.025) 0 1px,transparent 1px 3px);
+  }
+  .history{
+    height:18px;font-size:13px;line-height:18px;text-align:right;
+    color:var(--lcd-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+  }
+  .value{
+    display:block;width:100%;
+    font-family:ui-monospace,"SF Mono","Cascadia Mono",Menlo,Consolas,monospace;
+    font-variant-numeric:tabular-nums;
+    font-size:clamp(32px,11.5vw,44px);
+    line-height:1.15;text-align:right;white-space:nowrap;overflow:hidden;
+    color:var(--lcd);
+    text-shadow:0 0 14px rgba(120,255,150,.35),0 0 2px rgba(170,255,190,.5);
+    cursor:pointer;
+  }
+  .value.error{color:var(--red);text-shadow:0 0 14px rgba(255,110,100,.4)}
+  .value.pop{animation:pop .18s ease-out;transform-origin:right center}
+  @keyframes pop{0%{transform:scale(1)}45%{transform:scale(1.045)}100%{transform:scale(1)}}
+
+  /* keys */
+  .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;user-select:none}
+  .key{
+    height:60px;border-radius:18px;
+    border:1px solid rgba(255,255,255,.05);
+    background:linear-gradient(180deg,var(--key-hi),var(--key-lo));
+    color:var(--ink);
+    font-family:inherit;font-size:23px;font-weight:500;
+    cursor:pointer;touch-action:manipulation;
+    box-shadow:0 2px 0 rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06);
+    transition:transform .06s ease,filter .12s ease,box-shadow .12s ease,background .15s ease,color .15s ease;
+  }
+  @media (hover:hover){.key:hover{filter:brightness(1.12)}}
+  .key:active,.key.kbd{
+    transform:translateY(2px);filter:brightness(1.28);
+    box-shadow:0 0 0 rgba(0,0,0,.35),inset 0 1px 0 rgba(255,255,255,.06);
+  }
+  .key:focus-visible{outline:2px solid var(--amber-hi);outline-offset:2px}
+  .key.fn{background:linear-gradient(180deg,var(--fn-hi),var(--fn-lo));font-size:19px;color:#dfe4ee}
+  #clearKey{color:var(--red);font-weight:600}
+  .key.op{
+    background:linear-gradient(180deg,var(--amber-hi),var(--amber));
+    color:#2a1c02;font-size:27px;font-weight:600;
+    border-color:rgba(255,255,255,.18);
+  }
+  .key.op.engaged{background:#fff3df;color:#d97f00;box-shadow:0 2px 0 rgba(0,0,0,.35),0 0 16px rgba(255,170,60,.35)}
+  .key.eq{
+    background:linear-gradient(180deg,#8affa8,#3fd673);
+    color:#052a12;font-size:27px;font-weight:700;border-color:rgba(255,255,255,.22);
+    box-shadow:0 2px 0 rgba(0,0,0,.35),0 0 20px rgba(90,255,150,.22),inset 0 1px 0 rgba(255,255,255,.35);
+  }
+  .key.wide{grid-column:span 2;text-align:left;padding-left:26px}
+
+  .hint{
+    margin-top:18px;text-align:center;
+    font-size:11px;letter-spacing:.4px;color:#5b6270;
+    animation:fade .6s .25s ease both;
+  }
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+
+  @media (max-width:360px){.key{height:56px;font-size:21px}.key.op,.key.eq{font-size:25px}}
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+  <section class="calc" aria-label="Calculator">
+    <div class="calc-top">
+      <span class="brand">PX·01 <em>· SOLAR</em></span>
+      <div class="solar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    </div>
+
+    <div class="display">
+      <div class="history" id="history">&nbsp;</div>
+      <output class="value" id="value" role="status" aria-live="polite" title="Tap to copy">0</output>
+    </div>
+
+    <div class="keys" id="keys">
+      <button type="button" class="key fn" id="clearKey" data-action="clear" aria-label="Clear">AC</button>
+      <button type="button" class="key fn" data-action="sign" aria-label="Toggle sign">±</button>
+      <button type="button" class="key fn" data-action="percent" aria-label="Percent">%</button>
+      <button type="button" class="key op" data-op="÷" aria-label="Divide">÷</button>
+
+      <button type="button" class="key" data-digit="7">7</button>
+      <button type="button" class="key" data-digit="8">8</button>
+      <button type="button" class="key" data-digit="9">9</button>
+      <button type="button" class="key op" data-op="×" aria-label="Multiply">×</button>
+
+      <button type="button" class="key" data-digit="4">4</button>
+      <button type="button" class="key" data-digit="5">5</button>
+      <button type="button" class="key" data-digit="6">6</button>
+      <button type="button" class="key op" data-op="−" aria-label="Subtract">−</button>
+
+      <button type="button" class="key" data-digit="1">1</button>
+      <button type="button" class="key" data-digit="2">2</button>
+      <button type="button" class="key" data-digit="3">3</button>
+      <button type="button" class="key op" data-op="+" aria-label="Add">+</button>
+
+      <button type="button" class="key wide" data-digit="0">0</button>
+      <button type="button" class="key" data-action="dot" aria-label="Decimal point">.</button>
+      <button type="button" class="key eq" data-action="equals" aria-label="Equals">=</button>
+    </div>
+  </section>
+
+  <p class="hint">keyboard ready · enter = · esc clear · ⌫ delete · tap display to copy</p>
+  <noscript><p class="hint">This calculator needs JavaScript enabled.</p></noscript>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  const valueEl  = document.getElementById('value');
+  const historyEl= document.getElementById('history');
+  const keysEl   = document.getElementById('keys');
+  const clearBtn = document.getElementById('clearKey');
+  const opBtns   = Array.from(keysEl.querySelectorAll('[data-op]'));
+
+  let current='0', previous=null, operator=null,
+      awaiting=false, evaluated=false, error=false,
+      lastOp=null, lastB=null, historyText='', copyTimer=null;
+
+  const round = n => parseFloat(n.toPrecision(12));
+
+  function fmt(n){
+    if(!isFinite(n)) return 'Error';
+    if(Object.is(n,-0)) n=0;
+    const a=Math.abs(n);
+    if(a!==0 && (a>=1e12 || a<1e-9))
+      return n.toExponential(6).replace(/(\.\d*?)0+e/,'$1e').replace(/\.e/,'e').replace('-','−');
+    let s=String(round(n));
+    if(s.includes('e')) return s.replace('-','−');
+    const neg=s.startsWith('-'); if(neg) s=s.slice(1);
+    const [i,d]=s.split('.');
+    return (neg?'−':'')+i.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(d?'.'+d:'');
+  }
+  function fmtTyped(s){
+    if(s.includes('e')) return s.replace('-','−');
+    const neg=s.startsWith('-'); if(neg) s=s.slice(1);
+    const [i,d]=s.split('.');
+    return (neg?'−':'')+i.replace(/\B(?=(\d{3})+(?!\d))/g,',')+(d!==undefined?'.'+d:'');
+  }
+  function compute(a,b,op){
+    let r;
+    switch(op){
+      case '+': r=a+b; break;
+      case '−': r=a-b; break;
+      case '×': r=a*b; break;
+      case '÷': if(b===0) return null; r=a/b; break;
+      default: return null;
+    }
+    return isFinite(r) ? round(r) : null;
+  }
+
+  function resetAll(){
+    current='0'; previous=null; operator=null;
+    awaiting=false; evaluated=false; error=false;
+    lastOp=null; lastB=null; historyText='';
+  }
+  function setError(msg){
+    error=true; previous=null; operator=null;
+    awaiting=false; evaluated=false; historyText=msg;
+    render();
+  }
+
+  function inputDigit(d){
+    if(error) resetAll();
+    if(evaluated || awaiting){ current=d; evaluated=false; awaiting=false; }
+    else{
+      if(current.replace(/[-.]/g,'').length>=12) return;
+      current = current==='0' ? d : current==='-0' ? '-'+d : current+d;
+    }
+    render();
+  }
+  function inputDot(){
+    if(error) resetAll();
+    if(evaluated || awaiting){ current='0.'; evaluated=false; awaiting=false; }
+    else if(!current.includes('.')) current+='.';
+    render();
+  }
+  function toggleSign(){
+    if(error || current==='0' || current==='0.') return;
+    current = current.startsWith('-') ? current.slice(1) : '-'+current;
+    if(awaiting) awaiting=false;
+    render();
+  }
+  function percent(){
+    if(error) return;
+    current=String(round(parseFloat(current)/100));
+    if(awaiting) awaiting=false;
+    render();
+  }
+  function backspace(){
+    if(error){ resetAll(); return render(); }
+    if(evaluated || awaiting) return;
+    current=current.slice(0,-1);
+    if(current===''||current==='-') current='0';
+    render();
+  }
+  function chooseOp(op){
+    if(error) return;
+    const v=parseFloat(current);
+    if(operator && awaiting){
+      operator=op; historyText=fmt(previous)+' '+op; return render();
+    }
+    if(operator && previous!==null){
+      const r=compute(previous,v,operator);
+      if(r===null) return setError('cannot divide by zero');
+      previous=r; current=String(r);
+    }else previous=v;
+    operator=op; awaiting=true; evaluated=false;
+    historyText=fmt(previous)+' '+op;
+    render();
+  }
+  function equals(){
+    if(error) return;
+    let a,b,op;
+    if(operator && previous!==null){ a=previous; b=parseFloat(current); op=operator; }
+    else if(evaluated && lastOp!==null){ a=parseFloat(current); b=lastB; op=lastOp; }
+    else{ evaluated=true; return render(); }
+    const r=compute(a,b,op);
+    if(r===null) return setError('cannot divide by zero');
+    lastOp=op; lastB=b;
+    historyText=fmt(a)+' '+op+' '+fmt(b)+' =';
+    current=String(r); previous=null; operator=null;
+    awaiting=false; evaluated=true;
+    render(); pop();
+  }
+  function clearEntry(){
+    if(error || current==='0') resetAll();
+    else{ current='0'; evaluated=false; if(!operator) historyText=''; }
+    render();
+  }
+
+  function fit(){
+    valueEl.style.fontSize='';
+    let s=parseFloat(getComputedStyle(valueEl).fontSize);
+    while(valueEl.scrollWidth > valueEl.clientWidth+1 && s>20){
+      s-=2; valueEl.style.fontSize=s+'px';
+    }
+  }
+  function pop(){
+    valueEl.classList.remove('pop'); void valueEl.offsetWidth; valueEl.classList.add('pop');
+  }
+  function render(){
+    clearBtn.textContent = error ? 'AC' : (current!=='0' ? 'C' : 'AC');
+    opBtns.forEach(b=>b.classList.toggle('engaged', !error && b.dataset.op===operator));
+    valueEl.textContent = error ? 'Error' : fmtTyped(current);
+    valueEl.classList.toggle('error', error);
+    historyEl.textContent = historyText || '\u00a0';
+    fit();
+  }
+
+  function dispatch(d){
+    if(d.digit!==undefined) inputDigit(d.digit);
+    else if(d.op) chooseOp(d.op);
+    else switch(d.action){
+      case 'dot': inputDot(); break;
+      case 'sign': toggleSign(); break;
+      case 'percent': percent(); break;
+      case 'equals': equals(); break;
+      case 'clear': clearEntry(); break;
+    }
+  }
+
+  keysEl.addEventListener('click', e=>{
+    const b=e.target.closest('button');
+    if(b) dispatch(b.dataset);
+  });
+
+  function flash(btn){
+    if(!btn) return;
+    btn.classList.add('kbd');
+    setTimeout(()=>btn.classList.remove('kbd'),130);
+  }
+  const q=s=>keysEl.querySelector(s);
+
+  window.addEventListener('keydown', e=>{
+    if(e.ctrlKey||e.metaKey||e.altKey) return;
+    const k=e.key;
+    let d=null, btn=null;
+    if(/^[0-9]$/.test(k)){ d={digit:k}; btn=q('[data-digit="'+k+'"]'); }
+    else if(k==='.'||k===','){ d={action:'dot'}; btn=q('[data-action="dot"]'); }
+    else if(k==='+'){ d={op:'+'}; btn=q('[data-op="+"]'); }
+    else if(k==='-'){ d={op:'−'}; btn=q('[data-op="−"]'); }
+    else if(k==='*'||k==='x'||k==='X'){ d={op:'×'}; btn=q('[data-op="×"]'); }
+    else if(k==='/'){ d={op:'÷'}; btn=q('[data-op="÷"]'); }
+    else if(k==='Enter'||k==='='){ d={action:'equals'}; btn=q('[data-action="equals"]'); }
+    else if(k==='%'){ d={action:'percent'}; btn=q('[data-action="percent"]'); }
+    else if(k==='c'||k==='C'){ d={action:'clear'}; btn=clearBtn; }
+    else if(k==='Backspace'||k==='Delete'){ e.preventDefault(); backspace(); return; }
+    else if(k==='Escape'){ e.preventDefault(); resetAll(); render(); flash(clearBtn); return; }
+    if(d){ e.preventDefault(); dispatch(d); flash(btn); }
+  });
+
+  valueEl.addEventListener('click', ()=>{
+    if(error || !navigator.clipboard || !navigator.clipboard.writeText) return;
+    navigator.clipboard.writeText(current).then(()=>{
+      historyEl.textContent='copied ✓';
+      clearTimeout(copyTimer);
+      copyTimer=setTimeout(()=>{ historyEl.textContent=historyText||'\u00a0'; },900);
+    }).catch(()=>{});
+  });
+
+  window.addEventListener('resize', fit);
+  render();
+})();
+</script>
+</body>
+</html>
